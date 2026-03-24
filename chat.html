@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Chatbot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body { margin:0; display:flex; height:100vh; font-family:Arial }
+.sidebar {
+  width:260px; background:#202123; color:white;
+  display:flex; flex-direction:column;
+}
+.sidebar h3 { padding:15px; margin:0; border-bottom:1px solid #333 }
+.sidebar button { margin:8px; padding:10px; background:#2a2b32; color:white; border:none; cursor:pointer; border-radius:5px; }
+.session-btn { margin:5px; padding:8px; background:#333; color:white; border:none; border-radius:5px; cursor:pointer; text-align:left; }
+.session-btn:hover { background:#555; }
+.chat {
+  flex:1; display:flex; flex-direction:column;
+}
+.header { padding:15px; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; }
+.messages { flex:1; padding:20px; overflow-y:auto; }
+.msg { max-width:70%; margin-bottom:12px; padding:10px; border-radius:10px; word-wrap:break-word; }
+.you { background:#dcf8c6; margin-left:auto }
+.ai { background:#eee }
+.input { display:flex; padding:10px; border-top:1px solid #ddd; }
+input { flex:1; padding:10px }
+button.send { margin-left:10px; padding:10px 20px }
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+  <h3>History</h3>
+  <div id="history"></div>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<div class="chat">
+  <div class="header">
+    {{ name }} ({{ role }})
+  </div>
+
+  <div class="messages" id="messages"></div>
+
+  <div class="input">
+    <input id="text" placeholder="Type message" onkeypress="if(event.key==='Enter'){send();}">
+    <button class="send" onclick="send()">Send</button>
+  </div>
+</div>
+
+<script>
+let currentSessionId = null;
+
+// ---------------- LOAD HISTORY ----------------
+async function loadHistory() {
+  try {
+    const res = await fetch("/history_list");
+    const sessions = await res.json();
+    const historyDiv = document.getElementById("history");
+    historyDiv.innerHTML = "";
+
+    sessions.forEach(s => {
+      let btn = document.createElement("button");
+      btn.className = "session-btn";
+      btn.innerText = s.title || "No title";
+      btn.onclick = () => loadSession(s.id);
+      historyDiv.appendChild(btn);
+    });
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// ---------------- LOAD CHAT SESSION ----------------
+async function loadSession(sessionId) {
+  currentSessionId = sessionId;
+  const box = document.getElementById("messages");
+  box.innerHTML = "";
+
+  try {
+    const res = await fetch(`/history/${sessionId}`);
+    const messages = await res.json();
+
+    messages.forEach(m => {
+      let div = document.createElement("div");
+      div.className = "msg " + (m.sender==="user"?"you":"ai");
+      div.innerText = m.message;
+      box.appendChild(div);
+    });
+
+    box.scrollTop = box.scrollHeight;
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// ---------------- SEND MESSAGE ----------------
+async function send() {
+  const input = document.getElementById("text");
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  input.value = "";
+
+  const box = document.getElementById("messages");
+  let div = document.createElement("div");
+  div.className = "msg you";
+  div.innerText = msg;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+
+  try {
+    const res = await fetch("/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: msg })
+    });
+    const data = await res.json();
+
+    if (data.reply) {
+      let aiDiv = document.createElement("div");
+      aiDiv.className = "msg ai";
+      aiDiv.innerText = data.reply;
+      box.appendChild(aiDiv);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // Refresh history list after sending
+    loadHistory();
+
+  } catch (err) {
+    alert("Server error");
+    console.error(err);
+  }
+}
+
+// ---------------- LOGOUT ----------------
+async function logout() {
+  try {
+    const res = await fetch("/logout");
+    if (res.ok) {
+      window.location.href = "/login";
+    } else {
+      alert("Logout failed");
+    }
+  } catch (err) {
+    console.error(err);
+    alert("Logout error");
+  }
+}
+
+// ---------------- INITIAL LOAD ----------------
+window.onload = () => {
+  loadHistory();
+};
+</script>
+
+</body>
+</html>
